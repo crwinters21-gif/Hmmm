@@ -1,0 +1,251 @@
+<!--
+Tebak-Tebakan (index.html)
+A static single-file website (HTML/CSS/JS) untuk permainan tebak-tebakan.
+
+Cara deploy ke GitHub Pages:
+1. Buat repository baru di GitHub, mis. `tebak-tebakan`.
+2. Tambahkan file ini sebagai `index.html` di root repository.
+3. Commit & push ke branch `main` (atau `master`).
+4. Di Settings -> Pages, pilih branch `main` dan folder `/ (root)`, lalu Save.
+5. Situs akan tersedia di https://<username>.github.io/tebak-tebakan
+
+Fitur yang sudah ada:
+- Koleksi tebak-tebakan (dalam Bahasa Indonesia) yang bisa ditambah oleh pengguna.
+- Menyimpan tebak-tebakan user dalam localStorage sehingga bertahan di browser.
+- Tombol hint, lewati, dan cek jawaban otomatis (case-insensitive).
+- Statistik benar/salah dan tombol reset data lokal.
+- Responsive dan bekerja offline (static).
+
+Silakan buka file, edit daftar soal di bagian `const riddles = [...]` untuk menambah soal bawaan.
+-->
+
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Tebak-Tebakan — Mainkan & Tambah Tebakan</title>
+  <style>
+    :root{--bg:#0f172a;--card:#0b1220;--accent:#06b6d4;--muted:#93c5fd}
+    *{box-sizing:border-box}
+    body{margin:0;font-family:Inter,ui-sans-serif,system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial;background:linear-gradient(180deg,#071028 0%,#071b2a 100%);color:#e6eef6;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px}
+    .wrap{width:100%;max-width:920px}
+    header{display:flex;align-items:center;justify-content:space-between;margin-bottom:18px}
+    h1{font-size:1.6rem;margin:0}
+    small{color:var(--muted)}
+    .grid{display:grid;grid-template-columns:1fr 360px;gap:18px}
+    .card{background:rgba(255,255,255,0.03);padding:18px;border-radius:12px;box-shadow:0 6px 20px rgba(2,6,23,0.6)}
+    .riddle{font-size:1.1rem;margin-bottom:12px}
+    .controls{display:flex;gap:8px;margin-bottom:12px}
+    button{background:var(--accent);border:none;padding:10px 12px;border-radius:8px;color:#042028;cursor:pointer;font-weight:600}
+    button.ghost{background:transparent;border:1px solid rgba(255,255,255,0.06);color:var(--muted);font-weight:600}
+    input[type=text]{width:100%;padding:10px;border-radius:8px;border:1px solid rgba(255,255,255,0.06);background:transparent;color:inherit}
+    .meta{display:flex;gap:10px;align-items:center;color:var(--muted);font-size:0.95rem}
+    .hint{margin-top:8px;color:#ffd580;background:rgba(255,213,120,0.08);padding:8px;border-radius:8px}
+    form{display:grid;gap:8px}
+    label{font-size:0.9rem;color:var(--muted)}
+    textarea{width:100%;min-height:80px;padding:10px;border-radius:8px;border:1px solid rgba(255,255,255,0.04);background:transparent;color:inherit}
+    footer{margin-top:12px;color:var(--muted);font-size:0.9rem}
+    .stats{display:flex;gap:8px;align-items:center}
+    .small-btn{padding:6px 8px;border-radius:8px;font-size:0.85rem}
+    @media (max-width:880px){.grid{grid-template-columns:1fr;}.card{padding:14px}}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>Tebak-Tebakan</h1>
+        <small>Mainkan tebak-tebakan, tambahkan soalmu sendiri, dan simpan di browser.</small>
+      </div>
+      <div class="meta">
+        <div class="stats">Benar: <span id="score-correct">0</span></div>
+        <div class="stats">Salah: <span id="score-wrong">0</span></div>
+      </div>
+    </header>
+
+    <div class="grid">
+      <div class="card">
+        <div id="riddle-area">
+          <div class="riddle" id="riddle-text">Memuat tebak-tebakan...</div>
+          <div class="meta">Kategori: <span id="riddle-cat">Umum</span> • Level: <span id="riddle-level">Mudah</span></div>
+          <div style="height:12px"></div>
+          <div class="controls">
+            <input id="answer-input" type="text" placeholder="Tulis jawabanmu di sini..." autocomplete="off">
+            <button id="check-btn">Cek</button>
+            <button class="ghost" id="skip-btn">Lewati</button>
+          </div>
+          <div id="feedback" style="min-height:28px"></div>
+          <div id="hint-box" class="hint" style="display:none"></div>
+        </div>
+
+        <div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap">
+          <button class="small-btn ghost" id="show-hint">Tampilkan Hint</button>
+          <button class="small-btn ghost" id="shuffle">Acak Soal</button>
+          <button class="small-btn ghost" id="reset-data">Reset Data Lokal</button>
+        </div>
+
+        <footer>
+          <div style="margin-top:10px;color:var(--muted)">Tips: jawab tanpa tanda baca dan tidak sensitif huruf besar/kecil.</div>
+        </footer>
+      </div>
+
+      <aside class="card">
+        <h3>Tambah Tebak-Tebakan</h3>
+        <form id="add-form">
+          <label for="q">Pertanyaan</label>
+          <textarea id="q" required placeholder="Contoh: Saya punya kota, kota itu punya banyak pohon. Siapakah saya?"></textarea>
+          <label for="a">Jawaban (pisahkan alternatif dengan | )</label>
+          <input id="a" type="text" required placeholder="Contoh: Hutan|kota hutan">
+          <label for="hint">Hint (opsional)</label>
+          <input id="hint" type="text" placeholder="Contoh: Tempat banyak pepohonan">
+          <label for="cat">Kategori (opsional)</label>
+          <input id="cat" type="text" placeholder="Umum">
+          <label for="level">Level (opsional)</label>
+          <input id="level" type="text" placeholder="Mudah">
+          <div style="display:flex;gap:8px;margin-top:8px">
+            <button type="submit">Tambah</button>
+            <button type="button" id="import-sample" class="ghost">Isi Contoh</button>
+          </div>
+        </form>
+
+        <hr style="margin:12px 0;border-color:rgba(255,255,255,0.03)">
+        <h4>Pengaturan</h4>
+        <div style="display:flex;flex-direction:column;gap:8px;margin-top:8px">
+          <button id="export-btn" class="ghost">Salin JSON Soal</button>
+          <button id="copy-link" class="ghost">Salin Link Halaman</button>
+          <button id="prev-btn" class="ghost">Sebelumnya</button>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <script>
+    // ======= DATA BAWaan =======
+    const defaultRiddles = [
+      {q: 'Apa yang memiliki tangan tetapi tidak bisa memegang?', a: 'jam|jam dinding', hint: 'Benda yang menunjukkan waktu', cat: 'Umum', level: 'Mudah'},
+      {q: 'Saya berwarna hijau, berada di kebun, dan sering membawa buah. Siapakah saya?', a: 'pohon|buah', hint: 'Biasanya besar dan berakar', cat: 'Alam', level: 'Mudah'},
+      {q: 'Ada 3 apel, kamu ambil 2. Berapa apel yang kamu pegang?', a: '2', hint: 'Logika sederhana', cat: 'Logika', level: 'Mudah'},
+      {q: 'Saya punya banyak kunci tapi tidak punya pintu. Saya apa?', a: 'piano|keyboard', hint: 'Alat musik', cat: 'Umum', level: 'Sedang'},
+      {q: 'Semakin banyak diambil, semakin besar saya. Apa saya?', a: 'lubang', hint: 'Berkaitan dengan mengambil sesuatu', cat: 'Logika', level: 'Sedang'}
+    ];
+
+    // ======= STORAGE =======
+    const STORAGE_KEY = 'tebak_riddles_v1';
+    const SCORE_KEY = 'tebak_score_v1';
+
+    function loadData(){
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if(!raw) return defaultRiddles.slice();
+      try{ return JSON.parse(raw); }catch(e){ return defaultRiddles.slice(); }
+    }
+    function saveData(data){ localStorage.setItem(STORAGE_KEY, JSON.stringify(data)); }
+
+    function loadScore(){
+      const raw = localStorage.getItem(SCORE_KEY);
+      if(!raw) return {correct:0,wrong:0,idx:0,order:[]};
+      try{return JSON.parse(raw);}catch(e){return {correct:0,wrong:0,idx:0,order:[]}} }
+    function saveScore(s){ localStorage.setItem(SCORE_KEY, JSON.stringify(s)); }
+
+    // ======= APP STATE =======
+    let riddles = loadData();
+    let score = loadScore();
+
+    // Ensure order exists
+    if(!score.order || score.order.length !== riddles.length){ score.order = riddles.map((_,i)=>i); shuffleArray(score.order); score.idx = 0; saveScore(score); }
+
+    // ======= UI REFS =======
+    const riddleText = document.getElementById('riddle-text');
+    const riddleCat = document.getElementById('riddle-cat');
+    const riddleLevel = document.getElementById('riddle-level');
+    const answerInput = document.getElementById('answer-input');
+    const checkBtn = document.getElementById('check-btn');
+    const skipBtn = document.getElementById('skip-btn');
+    const feedback = document.getElementById('feedback');
+    const hintBox = document.getElementById('hint-box');
+    const showHint = document.getElementById('show-hint');
+    const shuffleBtn = document.getElementById('shuffle');
+    const scoreCorrect = document.getElementById('score-correct');
+    const scoreWrong = document.getElementById('score-wrong');
+    const resetData = document.getElementById('reset-data');
+    const addForm = document.getElementById('add-form');
+    const exportBtn = document.getElementById('export-btn');
+    const copyLink = document.getElementById('copy-link');
+    const prevBtn = document.getElementById('prev-btn');
+    const importSample = document.getElementById('import-sample');
+
+    // ======= HELPERS =======
+    function shuffleArray(arr){ for(let i=arr.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[arr[i],arr[j]]=[arr[j],arr[i]];} }
+    function normalize(s){ return String(s||'').trim().toLowerCase().replace(/[.,!?;:]/g,''); }
+
+    function currentIndex(){ if(score.idx >= score.order.length) score.idx = 0; return score.order[score.idx]; }
+
+    function render(){
+      if(riddles.length === 0){ riddleText.textContent = 'Belum ada tebak-tebakan. Tambahkan soal di sisi kanan.'; riddleCat.textContent='-'; riddleLevel.textContent='-'; return; }
+      const idx = currentIndex();
+      const r = riddles[idx];
+      riddleText.textContent = r.q;
+      riddleCat.textContent = r.cat || 'Umum';
+      riddleLevel.textContent = r.level || 'Mudah';
+      hintBox.style.display = 'none';
+      hintBox.textContent = '';
+      feedback.textContent = '';
+      answerInput.value = '';
+      updateScoreUI();
+      saveScore(score);
+    }
+
+    function updateScoreUI(){ scoreCorrect.textContent = score.correct; scoreWrong.textContent = score.wrong; }
+
+    function checkAnswer(){
+      const given = normalize(answerInput.value);
+      if(!given){ feedback.textContent = 'Masukkan jawaban terlebih dahulu.'; return; }
+      const idx = currentIndex();
+      const r = riddles[idx];
+      const answers = r.a.split('|').map(s=>normalize(s));
+      const ok = answers.includes(given);
+      if(ok){ feedback.textContent = '✓ Benar!'; score.correct++; score.idx = (score.idx+1) % score.order.length; }
+      else{ feedback.textContent = '✗ Salah. Jawaban benar: ' + answers[0]; score.wrong++; score.idx = (score.idx+1) % score.order.length; }
+      updateScoreUI(); saveScore(score);
+      setTimeout(render, 900);
+    }
+
+    // ======= EVENTS =======
+    checkBtn.addEventListener('click', checkAnswer);
+    answerInput.addEventListener('keydown', e=>{ if(e.key === 'Enter'){ e.preventDefault(); checkAnswer(); } });
+    skipBtn.addEventListener('click', ()=>{ score.idx = (score.idx+1) % score.order.length; saveScore(score); render(); });
+    showHint.addEventListener('click', ()=>{ const r = riddles[currentIndex()]; if(r.hint){ hintBox.style.display='block'; hintBox.textContent = r.hint } else { hintBox.style.display='block'; hintBox.textContent='Tidak ada hint untuk soal ini.' }});
+    shuffleBtn.addEventListener('click', ()=>{ shuffleArray(score.order); score.idx = 0; saveScore(score); render(); });
+    resetData.addEventListener('click', ()=>{ if(confirm('Reset data lokal (soal yang ditambahkan & skor) ?')){ localStorage.removeItem(STORAGE_KEY); localStorage.removeItem(SCORE_KEY); riddles = defaultRiddles.slice(); score = {correct:0,wrong:0,idx:0,order:riddles.map((_,i)=>i)}; saveData(riddles); saveScore(score); render(); alert('Data di-reset.'); } });
+
+    addForm.addEventListener('submit', e=>{
+      e.preventDefault();
+      const q = document.getElementById('q').value.trim();
+      const a = document.getElementById('a').value.trim();
+      const hint = document.getElementById('hint').value.trim();
+      const cat = document.getElementById('cat').value.trim();
+      const level = document.getElementById('level').value.trim();
+      if(!q || !a){ alert('Pertanyaan dan jawaban wajib diisi.'); return; }
+      riddles.push({q,a,hint,cat,level});
+      saveData(riddles);
+      // rebuild order to include new index while keeping previous order
+      score.order.push(riddles.length-1);
+      saveScore(score);
+      addForm.reset();
+      render();
+      alert('Soal ditambahkan dan tersimpan di browser Anda.');
+    });
+
+    exportBtn.addEventListener('click', ()=>{ navigator.clipboard.writeText(JSON.stringify(riddles, null, 2)); alert('JSON soal telah disalin ke clipboard'); });
+    copyLink.addEventListener('click', ()=>{ navigator.clipboard.writeText(location.href); alert('Link halaman disalin ke clipboard'); });
+    prevBtn.addEventListener('click', ()=>{ score.idx = (score.idx -1 + score.order.length) % score.order.length; saveScore(score); render(); });
+    importSample.addEventListener('click', ()=>{ if(confirm('Isi contoh soal? Ini menambah soal contoh ke daftar Anda.')){ riddles = riddles.concat(defaultRiddles); saveData(riddles); score.order = riddles.map((_,i)=>i); shuffleArray(score.order); score.idx=0; saveScore(score); render(); } });
+
+    // Init
+    riddles = loadData();
+    // If storage was empty, save defaults
+    if(!localStorage.getItem(STORAGE_KEY)){ saveData(riddles); }
+    render();
+  </script>
+</body>
+</html>
